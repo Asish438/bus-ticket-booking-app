@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HerWell • Symptom Assistant</title>
+  <style>
+    :root{
+      --bg:#0b1020; --card:#121733; --muted:#96a0c5; --text:#eaf0ff; --accent:#7c8cff; --ok:#27ae60; --warn:#e9a23b; --err:#ff6b6b; --chip:#1b2350;
+    }
+    *{box-sizing:border-box} html,body{height:100%}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,"Helvetica Neue",sans-serif;background:radial-gradient(1200px 800px at 70% -10%, #1b1f3a 0%, #0b1020 60%), var(--bg);color:var(--text)}
+    .container{max-width:1100px;margin:24px auto;padding:16px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,0.08);padding:18px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,0.25)}
+    h1{font-size:28px;margin:0 0 8px}
+    h2{font-size:18px;margin:0 0 12px;color:var(--muted);font-weight:600}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    input[type="text"]{flex:1;min-width:180px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.12);background:#0f1430;color:var(--text);outline:none}
+    input[type="text"]::placeholder{color:#95a0c7}
+    button{padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.12);background:var(--accent);color:#101327;font-weight:700;cursor:pointer}
+    button.ghost{background:transparent;color:var(--text)}
+    button.secondary{background:#2a356e;color:#dfe7ff}
+    button:disabled{opacity:0.6;cursor:not-allowed}
+    .chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+    .chip{display:inline-flex;align-items:center;gap:8px;padding:8px 10px;border-radius:999px;background:var(--chip);border:1px solid rgba(255,255,255,0.08)}
+    .chip button{background:transparent;border:none;color:#cdd6ff;padding:0 4px;cursor:pointer}
+    .muted{color:var(--muted)}
+    .list{display:grid;gap:12px;margin-top:10px}
+    .item{background:#0e1432;border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:14px}
+    .split{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .symptoms{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+    .sym{padding:6px 10px;border-radius:999px;background:#182154;color:#cfe0ff;font-size:13px;border:1px solid rgba(255,255,255,0.08)}
+    .time{font-size:12px;color:#9fb0ff}
+    .ai{white-space:pre-wrap;line-height:1.45;font-size:14px}
+    .tabs{display:flex;gap:10px;margin:16px 0}
+    .tab{padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,0.12);cursor:pointer}
+    .tab.active{background:var(--accent);color:#0b0f24;border-color:transparent}
+    .badge{padding:3px 8px;border-radius:999px;font-size:12px;border:1px solid rgba(255,255,255,0.12)}
+    .loading{display:inline-flex;align-items:center;gap:8px}
+    .spinner{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,0.2);border-top-color:var(--text);animation:spin 1s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .toast{position:fixed;right:16px;bottom:16px;background:#0e1432;border:1px solid rgba(255,255,255,0.12);padding:10px 12px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,0.35)}
+    .hidden{display:none}
+    .separator{height:1px;background:rgba(255,255,255,0.08);margin:10px 0}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>HerWell • Symptom Assistant</h1>
+    <div class="muted">Add symptoms, save them, and view AI‑elaborated health guidance fetched from your Spring Boot backend (Gemini).</div>
+
+    <div class="grid" style="margin-top:16px">
+      <!-- Left: Input -->
+      <div class="card">
+        <h2>Report Symptoms</h2>
+        <div class="row">
+          <input id="symptomInput" type="text" placeholder="e.g., fever, headache, nausea" />
+          <button id="addBtn" title="Add symptom">Add</button>
+          <button id="submitBtn" class="secondary" title="Save to DB">Save</button>
+        </div>
+        <div id="chips" class="chips"></div>
+        <div class="separator"></div>
+        <div class="row">
+          <button id="loadRawBtn" class="ghost">Refresh Raw Records</button>
+          <button id="loadAiBtn" class="ghost">Refresh AI Reports</button>
+        </div>
+      </div>
+
+      <!-- Right: Tabs + Lists -->
+      <div class="card">
+        <div class="tabs">
+          <div id="tabRaw" class="tab active">Raw Records <span id="rawCount" class="badge muted">0</span></div>
+          <div id="tabAi" class="tab">AI Reports <span id="aiCount" class="badge muted">0</span></div>
+        </div>
+        <div id="panelRaw" class>
+          <div id="rawList" class="list"></div>
+        </div>
+        <div id="panelAi" class="hidden">
+          <div id="aiList" class="list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    // ==== CONFIGURE THIS IF NEEDED ====
+    const API_BASE = "http://localhost:7750/symptoms/check"; // If your backend is on another host/port, e.g. "http://localhost:8080/api/symptoms"
+    // Expected endpoints in your Spring Boot app:
+    // POST   {API_BASE}            body: ["fever","headache"] -> stores raw symptoms
+    // GET    {API_BASE}            -> returns array of SymptomRecord {symptoms: string[], createdAt: "yyyy-MM-dd'T'HH:mm:ss"}
+    // GET    {API_BASE}/elaborated -> returns array of FormattedRecord {symptoms: string[], aiAdvice: string, recordedAt: "yyyy-MM-dd HH:mm:ss"}
+
+    // ==== UI STATE ====
+    const chipsEl = document.getElementById('chips');
+    const inputEl = document.getElementById('symptomInput');
+    const addBtn = document.getElementById('addBtn');
+    const submitBtn = document.getElementById('submitBtn');
+    const rawBtn = document.getElementById('loadRawBtn');
+    const aiBtn = document.getElementById('loadAiBtn');
+    const rawList = document.getElementById('rawList');
+    const aiList = document.getElementById('aiList');
+    const rawCount = document.getElementById('rawCount');
+    const aiCount = document.getElementById('aiCount');
+    const toast = document.getElementById('toast');
+
+    const tabRaw = document.getElementById('tabRaw');
+    const tabAi = document.getElementById('tabAi');
+    const panelRaw = document.getElementById('panelRaw');
+    const panelAi = document.getElementById('panelAi');
+
+    let symptoms = [];
+
+    // ==== Helpers ====
+    function showToast(msg, type = 'info'){
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      toast.style.borderColor = type==='error' ? 'var(--err)' : type==='warn' ? 'var(--warn)' : 'rgba(255,255,255,0.12)';
+      setTimeout(()=>toast.classList.add('hidden'), 2500);
+    }
+
+    function renderChips(){
+      chipsEl.innerHTML = '';
+      symptoms.forEach((s, idx)=>{
+        const el = document.createElement('div');
+        el.className = 'chip';
+        el.innerHTML = `<span>${escapeHtml(s)}</span><button title="remove">✕</button>`;
+        el.querySelector('button').addEventListener('click', ()=>{ symptoms.splice(idx,1); renderChips(); });
+        chipsEl.appendChild(el);
+      });
+    }
+
+    function escapeHtml(str){ return str.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[m])); }
+
+    function withLoading(el, fn){
+      const original = el.innerHTML;
+      el.disabled = true;
+      el.innerHTML = `<span class="loading"><span class="spinner"></span>Loading...</span>`;
+      return fn().finally(()=>{ el.disabled = false; el.innerHTML = original; });
+    }
+
+    async function api(path = '', options = {}){
+      const resp = await fetch(`${API_BASE}${path}`, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options
+      });
+      if(!resp.ok){
+        const t = await resp.text().catch(()=> '');
+        throw new Error(`HTTP ${resp.status}: ${t || resp.statusText}`);
+      }
+      const text = await resp.text();
+      try { return text ? JSON.parse(text) : null; } catch { return text; }
+    }
+
+    // ==== Actions ====
+    addBtn.addEventListener('click', ()=>{
+      const val = inputEl.value.trim();
+      if(!val) return;
+      val.split(',').map(v=>v.trim()).filter(Boolean).forEach(v=>{ if(!symptoms.includes(v)) symptoms.push(v); });
+      inputEl.value='';
+      renderChips();
+    });
+
+    inputEl.addEventListener('keydown', (e)=>{
+      if(e.key==='Enter'){ addBtn.click(); }
+    });
+
+    submitBtn.addEventListener('click', ()=> withLoading(submitBtn, async ()=>{
+      if(symptoms.length===0){ showToast('Please add at least one symptom', 'warn'); return; }
+      try{
+        await api('', { method: 'POST', body: JSON.stringify(symptoms) });
+        showToast('Saved! Now fetch AI report.');
+        symptoms = []; renderChips();
+        await loadRaw();
+      }catch(err){ showToast(err.message, 'error'); }
+    }));
+
+    rawBtn.addEventListener('click', ()=> withLoading(rawBtn, loadRaw));
+    aiBtn.addEventListener('click', ()=> withLoading(aiBtn, loadAi));
+
+    tabRaw.addEventListener('click', ()=>{
+      tabRaw.classList.add('active'); tabAi.classList.remove('active');
+      panelRaw.classList.remove('hidden'); panelAi.classList.add('hidden');
+    });
+    tabAi.addEventListener('click', ()=>{
+      tabAi.classList.add('active'); tabRaw.classList.remove('active');
+      panelAi.classList.remove('hidden'); panelRaw.classList.add('hidden');
+    });
+
+    async function loadRaw(){
+      try{
+        rawList.innerHTML = `<div class="loading"><span class="spinner"></span>Loading raw records...</div>`;
+        const data = await api('');
+        rawCount.textContent = data?.length || 0;
+        rawList.innerHTML = (data && data.length) ? '' : '<div class="muted">No records yet.</div>';
+        (data || []).slice().reverse().forEach(rec=>{
+          const div = document.createElement('div');
+          div.className = 'item';
+          const created = rec.createdAt ? formatDate(rec.createdAt) : '';
+          div.innerHTML = `
+            <div class="split">
+              <div class="time">Recorded: ${escapeHtml(created)}</div>
+            </div>
+            <div class="symptoms">${(rec.symptoms||[]).map(s=>`<span class="sym">${escapeHtml(s)}</span>`).join('')}</div>
+          `;
+          rawList.appendChild(div);
+        });
+      }catch(err){ rawList.innerHTML = `<div class="muted">Failed to load: ${escapeHtml(err.message)}</div>`; }
+    }
+
+    async function loadAi(){
+      try{
+        aiList.innerHTML = `<div class="loading"><span class="spinner"></span>Generating AI reports (via backend)...</div>`;
+        const data = await api('/elaborated');
+        aiCount.textContent = data?.length || 0;
+        aiList.innerHTML = (data && data.length) ? '' : '<div class="muted">No AI reports yet.</div>';
+        (data || []).slice().reverse().forEach(rec=>{
+          const div = document.createElement('div');
+          div.className = 'item';
+          const time = rec.recordedAt || '';
+          div.innerHTML = `
+            <div class="split">
+              <div class="time">Recorded: ${escapeHtml(time)}</div>
+            </div>
+            <div class="symptoms">${(rec.symptoms||[]).map(s=>`<span class="sym">${escapeHtml(s)}</span>`).join('')}</div>
+            <div class="separator"></div>
+            <div class="ai">${linkify(escapeHtml(rec.aiAdvice || ''))}</div>
+          `;
+          aiList.appendChild(div);
+        });
+      }catch(err){ aiList.innerHTML = `<div class="muted">Failed to load: ${escapeHtml(err.message)}</div>`; }
+    }
+
+    function formatDate(iso){
+      try{
+        // Backend may return ISO like "2025-09-09T09:20:33"; show local
+        const d = new Date(iso);
+        if(!isNaN(d.getTime())) return d.toLocaleString();
+      }catch{}
+      return iso;
+    }
+
+    function linkify(text){
+      const urlRegex = /(https?:\/\/[^\s]+)/g;
+      return text.replace(urlRegex, (url)=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`);
+    }
+
+    // Initial loads
+    loadRaw();
+    loadAi();
+  </script>
+</body>
+</html>

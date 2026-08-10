@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Bus Booking</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background-color: #121212;
+      color: white;
+      padding: 40px;
+      transition: all 0.4s ease;
+    }
+    .container {
+      max-width: 500px;
+      margin: auto;
+      background: #1e1e1e;
+      padding: 30px;
+      border-radius: 15px;
+      box-shadow: 0 0 20px rgba(0,0,0,0.6);
+    }
+    h2 { margin-bottom: 20px; color: #00cec9; text-align: center; }
+    label { margin: 10px 0 5px; display: block; font-weight: bold; }
+    select, input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 10px;
+      background: #2f2f2f;
+      border: none;
+      border-radius: 8px;
+      color: white;
+      margin-bottom: 15px;
+    }
+    .meal { display: flex; gap: 15px; margin: 10px 0 20px; }
+    .meal label { flex: 1; }
+    button {
+      background: #00cec9;
+      border: none;
+      color: black;
+      padding: 12px;
+      width: 100%;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    button:hover { background: #0984e3; color: white; }
+    .hide { display: none; }
+    img { width: 100%; margin: 20px 0; border-radius: 10px; }
+    .mode-toggle {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .mode-toggle button {
+      background: transparent;
+      border: 1px solid #ccc;
+      padding: 8px 16px;
+      border-radius: 20px;
+      color: white;
+      cursor: pointer;
+    }
+    .light-mode {
+      background: #f5f5f5;
+      color: #111;
+    }
+    .light-mode .container {
+      background: #fff;
+      color: #111;
+    }
+    .light-mode select, .light-mode input[type="text"], .light-mode input[type="number"] {
+      background: #eee;
+      color: #000;
+    }
+    .light-mode button { background: #0984e3; color: white; }
+    .light-mode .mode-toggle button { border-color: #111; color: #111; }
+
+    /* Stylish Ticket Design */
+    .ticket p {
+      background: #2f2f2f;
+      padding: 10px 15px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      font-size: 15px;
+    }
+
+    .ticket span {
+      color: #00cec9;
+      font-weight: bold;
+    }
+
+    #uploadSection {
+      margin-top: 20px;
+    }
+    #uploadInput {
+      background: #2f2f2f;
+      padding: 10px;
+      border: 1px dashed #00cec9;
+      border-radius: 10px;
+      color: #ccc;
+    }
+  </style>
+</head>
+<body>
+
+<div class="mode-toggle">
+  <button onclick="toggleMode()">🌗 Toggle Dark/Light Mode</button>
+</div>
+
+<div id="page1" class="container">
+  <h2>Select Your Cities</h2>
+  <label>From:</label>
+  <select id="start">
+    <option>Mumbai</option><option>Delhi</option><option>Chennai</option>
+  </select>
+  <label>To:</label>
+  <select id="destination">
+    <option>Pune</option><option>Kolkata</option><option>Bangalore</option>
+  </select>
+  <button onclick="nextPage(2)">Continue</button>
+</div>
+
+<div id="page2" class="container hide">
+  <h2>Bus & Meal Selection</h2>
+  <label>Bus Type:</label>
+  <select id="busType">
+    <option>Sleeper</option><option>AC</option><option>Non-AC</option>
+  </select>
+
+  <label>Month:</label>
+  <select id="month">
+    <option>January</option><option>February</option><option>March</option>
+  </select>
+
+  <label>Seats:</label>
+  <input type="number" id="seats" value="1" min="1" onchange="generateInputs()">
+
+  <div class="meal">
+    <label><input type="checkbox" id="lunch"> Lunch</label>
+    <label><input type="checkbox" id="dinner"> Dinner</label>
+  </div>
+
+  <div id="passengerInputs"></div>
+
+  <button onclick="nextPage(3)">Next</button>
+</div>
+
+<div id="page3" class="container hide">
+  <h2>Scan & Pay</h2>
+  <p>Scan the QR code below to pay:</p>
+  <img src="payment.jpg" alt="Payment QR Code">
+
+  <div id="uploadSection">
+    <label>Upload PDF Receipt:</label>
+    <input type="file" id="uploadInput" accept="application/pdf">
+  </div>
+
+  <button onclick="checkAndContinue()">✅ Payment Done</button>
+</div>
+
+<div id="page4" class="container hide">
+  <h2>🎫 Your Ticket</h2>
+  <div class="ticket">
+    <p><strong>From:</strong> <span id="t_start"></span></p>
+    <p><strong>To:</strong> <span id="t_destination"></span></p>
+    <p><strong>Bus Type:</strong> <span id="t_busType"></span></p>
+    <p><strong>Month:</strong> <span id="t_month"></span></p>
+    <p><strong>Seats:</strong> <span id="t_seats"></span></p>
+    <p><strong>Meals:</strong> <span id="t_meals"></span></p>
+    <p><strong>Passengers:</strong> <span id="t_passengers"></span></p>
+  </div>
+  <button onclick="downloadPDF()">📥 Download Ticket</button>
+</div>
+
+<script>
+  function toggleMode() {
+    document.body.classList.toggle('light-mode');
+  }
+
+  function nextPage(page) {
+    for (let i = 1; i <= 4; i++) {
+      document.getElementById("page" + i).classList.add("hide");
+    }
+    document.getElementById("page" + page).classList.remove("hide");
+
+    if (page === 2) {
+      localStorage.setItem("start", document.getElementById("start").value);
+      localStorage.setItem("destination", document.getElementById("destination").value);
+    }
+
+    if (page === 3) {
+      localStorage.setItem("busType", document.getElementById("busType").value);
+      localStorage.setItem("month", document.getElementById("month").value);
+      localStorage.setItem("seats", document.getElementById("seats").value);
+      localStorage.setItem("lunch", document.getElementById("lunch").checked);
+      localStorage.setItem("dinner", document.getElementById("dinner").checked);
+      let p = [];
+      for (let i = 1; i <= parseInt(document.getElementById("seats").value); i++) {
+        p.push(document.getElementById(`passenger${i}`).value);
+      }
+      localStorage.setItem("passengers", JSON.stringify(p));
+    }
+
+    if (page === 4) {
+      document.getElementById("t_start").textContent = localStorage.getItem("start");
+      document.getElementById("t_destination").textContent = localStorage.getItem("destination");
+      document.getElementById("t_busType").textContent = localStorage.getItem("busType");
+      document.getElementById("t_month").textContent = localStorage.getItem("month");
+      document.getElementById("t_seats").textContent = localStorage.getItem("seats");
+
+      let lunch = localStorage.getItem("lunch") === "true";
+      let dinner = localStorage.getItem("dinner") === "true";
+      let meal = "No Meal";
+      if (lunch && dinner) meal = "Lunch and Dinner";
+      else if (lunch) meal = "Lunch";
+      else if (dinner) meal = "Dinner";
+      document.getElementById("t_meals").textContent = meal;
+
+      let names = JSON.parse(localStorage.getItem("passengers"));
+      document.getElementById("t_passengers").textContent = names.join(", ");
+    }
+  }
+
+  function generateInputs() {
+    const n = parseInt(document.getElementById("seats").value);
+    const container = document.getElementById("passengerInputs");
+    container.innerHTML = "";
+    for (let i = 1; i <= n; i++) {
+      container.innerHTML += `<input type="text" id="passenger${i}" placeholder="Passenger ${i} Name" required>`;
+    }
+  }
+  generateInputs();
+
+  async function downloadPDF() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+
+    doc.setFontSize(18);
+    doc.text("🚌 Bus Ticket", 20, 20);
+    doc.setFontSize(12);
+
+    doc.text(`From: ${localStorage.getItem("start")}`, 20, 40);
+    doc.text(`To: ${localStorage.getItem("destination")}`, 20, 50);
+    doc.text(`Bus Type: ${localStorage.getItem("busType")}`, 20, 60);
+    doc.text(`Month: ${localStorage.getItem("month")}`, 20, 70);
+    doc.text(`Seats: ${localStorage.getItem("seats")}`, 20, 80);
+
+    let lunch = localStorage.getItem("lunch") === "true";
+    let dinner = localStorage.getItem("dinner") === "true";
+    let meal = "No Meal";
+    if (lunch && dinner) meal = "Lunch and Dinner";
+    else if (lunch) meal = "Lunch";
+    else if (dinner) meal = "Dinner";
+
+    doc.text(`Meals: ${meal}`, 20, 90);
+
+    const names = JSON.parse(localStorage.getItem("passengers"));
+    doc.text(`Passengers: ${names.join(", ")}`, 20, 100);
+
+    doc.save("Bus_Ticket.pdf");
+  }
+
+  function checkAndContinue() {
+    const fileInput = document.getElementById("uploadInput");
+    const file = fileInput.files[0];
+    if (!file) {
+      alert("Please upload a payment receipt (PDF).");
+      return;
+    }
+    if (file.type !== "application/pdf") {
+      alert("Only PDF files are allowed!");
+      return;
+    }
+    nextPage(4);
+  }
+</script>
+
+</body>
+</html>
